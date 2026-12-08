@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#141417"/>
+  <!-- the board's top row, dimmed -->
+  <g fill="#2a2a31">
+    <rect x="14" y="20" width="22" height="22" rx="5"/>
+    <rect x="42" y="20" width="22" height="22" rx="5"/>
+    <rect x="70" y="20" width="22" height="22" rx="5"/>
+    <rect x="98" y="20" width="16" height="22" rx="5"/>
+    <rect x="14" y="48" width="30" height="22" rx="5"/>
+    <rect x="50" y="48" width="22" height="22" rx="5"/>
+    <rect x="78" y="48" width="22" height="22" rx="5"/>
+  </g>
+  <!-- the selected key: a wide space bar with its actuation depth -->
+  <rect x="14" y="76" width="100" height="34" rx="7" fill="#ececf0"/>
+  <rect x="24" y="99" width="62" height="4" rx="2" fill="#e0703f"/>
+</svg>

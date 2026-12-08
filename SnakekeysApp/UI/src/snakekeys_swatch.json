@@ -1,0 +1,58 @@
+{
+  "about": "A colour to pick for the lighting; the picked one has a ring.",
+  "widget": {
+    "size": [
+      30,
+      30
+    ],
+    "state": {
+      "color": "#ffffff",
+      "index": 0,
+      "picked": false,
+      "x": 0
+    },
+    "role": "button",
+    "label": "s.color",
+    "focusable": true,
+    "cursor": "'pointer'",
+    "interaction": "({ click(s) { return { $cmd: 'swatch', $args: { index: s.index } }; } })",
+    "layers": [
+      {
+        "name": "ring",
+        "shape": "ellipse",
+        "when": "s.picked",
+        "boxExpr": "[0, 0, ui.w, ui.h]",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.ink}"
+          }
+        ]
+      },
+      {
+        "name": "dot",
+        "shape": "ellipse",
+        "boxExpr": "s.picked ? [3, 3, ui.w - 6, ui.h - 6] : [1, 1, ui.w - 2, ui.h - 2]",
+        "effects": [
+          {
+            "type": "fill",
+            "colorExpr": "s.color"
+          }
+        ]
+      },
+      {
+        "name": "focus",
+        "shape": "ellipse",
+        "when": "ui.focusVisible",
+        "effects": [
+          {
+            "type": "stroke",
+            "width": 2,
+            "color": "{hk.focus}",
+            "position": "inside"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "about": "A value between min and max in steps of 0.1: a press or drag sets it, the keys step it, letting go sends it with the slider's name.",
+  "widget": {
+    "size": [
+      640,
+      40
+    ],
+    "state": {
+      "value": 1.2,
+      "min": 0.1,
+      "max": 4.0,
+      "name": ""
+    },
+    "role": "slider",
+    "label": "'Actuation point'",
+    "focusable": true,
+    "cursor": "'pointer'",
+    "interaction": {
+      "use": "snakekeys_slider"
+    },
+    "layers": [
+      {
+        "name": "track",
+        "shape": "rect",
+        "radius": 3,
+        "boxExpr": "[14, ui.h / 2 - 3, ui.w - 28, 6]",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.track}"
+          }
+        ]
+      },
+      {
+        "name": "fill",
+        "shape": "rect",
+        "radius": 3,
+        "boxExpr": "[14, ui.h / 2 - 3, (ui.w - 28) * (s.value - s.min) / (s.max - s.min), 6]",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.fill}"
+          }
+        ]
+      },
+      {
+        "name": "thumb",
+        "shape": "ellipse",
+        "boxExpr": "[14 + (ui.w - 28) * (s.value - s.min) / (s.max - s.min) - 10, ui.h / 2 - 10, 20, 20]",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.fill}"
+          }
+        ]
+      },
+      {
+        "name": "focus",
+        "shape": "rect",
+        "radius": 8,
+        "when": "ui.focusVisible",
+        "effects": [
+          {
+            "type": "stroke",
+            "width": 2,
+            "color": "{hk.focus}",
+            "position": "inside"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+[submodule "libs/ooidget-core"]
+	path = libs/ooidget-core
+	url = https://github.com/Ooidget/ooidget-core.git
+	branch = main
+[submodule "libs/ooidget-native"]
+	path = libs/ooidget-native
+	url = https://github.com/Ooidget/ooidget-native.git
+	branch = main
+[submodule "libs/ooidget-swift"]
+	path = libs/ooidget-swift
+	url = https://github.com/Ooidget/ooidget-swift.git
+	branch = main

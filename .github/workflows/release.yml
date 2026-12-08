@@ -1,0 +1,80 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # swift:6.4.3-jammy: Swift 6.4.3 on Ubuntu 22.04, the glibc floor (2.35) of both downloads
+    container: swift:6.4.3-jammy@sha256:a76121ceda0315af40b7c15e71a8447248a318787b0d8b41b212a2812279542f
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Check that the tag matches VERSION
+        run: test "$GITHUB_REF_NAME" = "v$(tr -d '[:space:]' < VERSION)"
+      - name: Install the build dependencies
+        run: bash packaging/ci-deps.sh
+      - name: Test
+        run: swift test --package-path SnakekeysKit
+      - name: Build the AppImage
+        run: |
+          git config --global --add safe.directory '*'
+          bash packaging/appimage.sh "$PWD/dist"
+      - name: Build snakekeysctl on its own
+        shell: bash
+        run: |
+          flags=(--package-path SnakekeysKit --scratch-path .build/static -c release --static-swift-stdlib)
+          swift build "${flags[@]}" --product snakekeysctl
+          bin=$(swift build "${flags[@]}" --show-bin-path)
+          "$bin/snakekeysctl" --version
+          tar -czf "dist/snakekeysctl-${GITHUB_REF_NAME#v}-linux-x86_64.tar.gz" \
+            -C "$bin" snakekeysctl -C "$PWD" LICENSE THIRD-PARTY-NOTICES.md packaging/70-snakekeys.rules
+          cd dist && sha256sum ./*.AppImage ./*.tar.gz > SHA256SUMS
+      - name: Check that the AppImage draws its screens outside the repository
+        # (without the build's libraries on the path, as on a user's system: Ubuntu 22.04's own desktop libraries, whose
+        # Wayland and HarfBuzz are old enough that the AppImage's copies are used)
+        run: |
+          apt-get install -y --no-install-recommends libharfbuzz0b libwayland-client0 libwayland-cursor0 libwayland-egl1
+          image=$(realpath dist/*.AppImage)
+          cd "$(mktemp -d)"
+          env -u LD_LIBRARY_PATH APPIMAGE_EXTRACT_AND_RUN=1 timeout 300 "$image" --snapshot shots
+          test -n "$(find shots -name '*.png' -size +0)"
+          env -u LD_LIBRARY_PATH APPIMAGE_EXTRACT_AND_RUN=1 timeout 60 "$image" ctl --version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/*.AppImage
+            dist/*.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.AppImage dist/*.tar.gz dist/SHA256SUMS \
+            --verify-tag --title "Snakekeys ${GITHUB_REF_NAME#v}" --notes-file packaging/release-notes.md

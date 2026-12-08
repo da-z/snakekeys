@@ -1,0 +1,93 @@
+{
+  "about": "A profile's tab: its name; the active one is inverted. A click asks for that profile.",
+  "widget": {
+    "size": [
+      150,
+      34
+    ],
+    "state": {
+      "label": "",
+      "index": 0,
+      "active": false,
+      "x": 0,
+      "w": 150,
+      "color": "#00000000",
+      "cmd": "profile",
+      "name": ""
+    },
+    "role": "button",
+    "label": "s.label",
+    "focusable": true,
+    "cursor": "'pointer'",
+    "interaction": "({ click(s) { return { $cmd: s.cmd, $args: { index: s.index, name: s.name } }; } })",
+    "layers": [
+      {
+        "name": "face",
+        "shape": "rect",
+        "radius": 7,
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.tab}"
+          }
+        ]
+      },
+      {
+        "name": "faceOn",
+        "shape": "rect",
+        "radius": 7,
+        "when": "s.active",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.tabOn}"
+          }
+        ]
+      },
+      {
+        "name": "label",
+        "text": "s.label",
+        "when": "!s.active",
+        "size": 13,
+        "color": "{hk.ink}",
+        "align": "center",
+        "boxExpr": "[0, s.color && s.color !== '#00000000' ? 6 : 8, ui.w, 18]"
+      },
+      {
+        "name": "labelOn",
+        "text": "s.label",
+        "when": "s.active",
+        "size": 13,
+        "color": "{hk.tabOnInk}",
+        "align": "center",
+        "boxExpr": "[0, s.color && s.color !== '#00000000' ? 6 : 8, ui.w, 18]"
+      },
+      {
+        "name": "led",
+        "shape": "rect",
+        "radius": 1.5,
+        "boxExpr": "[22, 27, ui.w - 44, 3]",
+        "effects": [
+          {
+            "type": "fill",
+            "colorExpr": "s.color"
+          }
+        ]
+      },
+      {
+        "name": "focus",
+        "shape": "rect",
+        "radius": 8,
+        "when": "ui.focusVisible",
+        "effects": [
+          {
+            "type": "stroke",
+            "width": 2,
+            "color": "{hk.focus}",
+            "position": "inside"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "about": "One key of the board: its name, its actuation in mm and a bar for how deep that is; selected keys are inverted. A click toggles it.",
+  "widget": {
+    "size": [
+      48,
+      48
+    ],
+    "state": {
+      "id": 0,
+      "label": "",
+      "sub": "",
+      "selected": false,
+      "level": 0,
+      "x": 0,
+      "y": 0,
+      "w": 48,
+      "h": 48,
+      "rt": false
+    },
+    "role": "button",
+    "label": "s.label",
+    "focusable": true,
+    "cursor": "'pointer'",
+    "interaction": "({ click(s) { return { $cmd: 'key', $args: { id: s.id } }; } })",
+    "layers": [
+      {
+        "name": "face",
+        "shape": "rect",
+        "radius": 6,
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.key}"
+          }
+        ]
+      },
+      {
+        "name": "faceOn",
+        "shape": "rect",
+        "radius": 6,
+        "when": "s.selected",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.keyOn}"
+          }
+        ]
+      },
+      {
+        "name": "label",
+        "text": "s.label",
+        "when": "!s.selected",
+        "frame": {
+          "l": 2,
+          "r": 2,
+          "t": 7,
+          "h": 18
+        },
+        "size": 12,
+        "color": "{hk.keyInk}",
+        "align": "center"
+      },
+      {
+        "name": "labelOn",
+        "text": "s.label",
+        "when": "s.selected",
+        "frame": {
+          "l": 2,
+          "r": 2,
+          "t": 7,
+          "h": 18
+        },
+        "size": 12,
+        "color": "{hk.keyOnInk}",
+        "align": "center"
+      },
+      {
+        "name": "sub",
+        "text": "s.sub",
+        "when": "!s.selected",
+        "frame": {
+          "l": 2,
+          "r": 2,
+          "t": 25,
+          "h": 14
+        },
+        "size": 10,
+        "color": "{hk.dim}",
+        "align": "center"
+      },
+      {
+        "name": "subOn",
+        "text": "s.sub",
+        "when": "s.selected",
+        "frame": {
+          "l": 2,
+          "r": 2,
+          "t": 25,
+          "h": 14
+        },
+        "size": 10,
+        "color": "{hk.keyOnInk}",
+        "align": "center"
+      },
+      {
+        "name": "rt",
+        "shape": "rect",
+        "radius": 1,
+        "when": "s.rt",
+        "boxExpr": "[ui.w - 11, 6, 5, 5]",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.depth}"
+          }
+        ]
+      },
+      {
+        "name": "depth",
+        "shape": "rect",
+        "radius": 1,
+        "boxExpr": "[6, ui.h - 6, Math.max(2, (ui.w - 12) * s.level), 2]",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.depth}"
+          }
+        ]
+      },
+      {
+        "name": "focus",
+        "shape": "rect",
+        "radius": 7,
+        "when": "ui.focusVisible",
+        "effects": [
+          {
+            "type": "stroke",
+            "width": 2,
+            "color": "{hk.focus}",
+            "position": "inside"
+          }
+        ]
+      }
+    ]
+  }
+}

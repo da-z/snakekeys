@@ -1,0 +1,4 @@
+# Snakekeys: let the logged-in user talk to the vendor interface of supported Razer keyboards (one line per model,
+# the ids come from DeviceModel.supported in SnakekeysKit).
+# Razer Huntsman V3 Pro TKL
+SUBSYSTEM=="usb", ATTR{idVendor}=="1532", ATTR{idProduct}=="02a7", TAG+="uaccess"

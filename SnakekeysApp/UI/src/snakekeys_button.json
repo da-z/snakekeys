@@ -1,0 +1,87 @@
+{
+  "about": "A button: its label on a rounded face; a click sends its command.",
+  "widget": {
+    "size": [
+      120,
+      34
+    ],
+    "state": {
+      "label": "",
+      "cmd": "",
+      "arg": "",
+      "on": false
+    },
+    "role": "button",
+    "label": "s.label",
+    "focusable": true,
+    "cursor": "'pointer'",
+    "interaction": "({ click(s) { if (s.cmd) return { $cmd: s.cmd, $args: { arg: s.arg } }; } })",
+    "layers": [
+      {
+        "name": "face",
+        "shape": "rect",
+        "radius": 7,
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.button}"
+          }
+        ]
+      },
+      {
+        "name": "faceOn",
+        "shape": "rect",
+        "radius": 7,
+        "when": "s.on",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.tabOn}"
+          }
+        ]
+      },
+      {
+        "name": "label",
+        "text": "s.label",
+        "frame": {
+          "l": 4,
+          "r": 4,
+          "t": 8,
+          "h": 18
+        },
+        "size": 13,
+        "color": "{hk.ink}",
+        "align": "center",
+        "when": "!s.on"
+      },
+      {
+        "name": "labelOn",
+        "text": "s.label",
+        "frame": {
+          "l": 4,
+          "r": 4,
+          "t": 8,
+          "h": 18
+        },
+        "size": 13,
+        "color": "{hk.tabOnInk}",
+        "align": "center",
+        "when": "s.on"
+      },
+      {
+        "name": "focus",
+        "shape": "rect",
+        "radius": 8,
+        "when": "ui.focusVisible",
+        "effects": [
+          {
+            "type": "stroke",
+            "width": 2,
+            "color": "{hk.focus}",
+            "position": "inside"
+          }
+        ]
+      }
+    ]
+  }
+}
