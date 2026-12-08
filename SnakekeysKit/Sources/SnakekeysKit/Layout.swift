@@ -17,6 +17,20 @@ public enum TKLLayout {
 
     public static let indices: [Int] = keys.map(\.index)
 
+    /// Razer's standard LED grid: the columns used by each row of keys, left to right. Esc, W and Space are checked on
+    /// the keyboard.
+    static let leds: [Int: LED] = {
+        let columns: [[Int]] = [
+            [1] + Array(3...17), Array(1...17), Array(1...17), Array(1...12) + [14],
+            [1] + Array(3...12) + [14, 16], [1, 2, 3, 7, 11, 14, 15, 16, 17],
+        ]
+        var out: [Int: LED] = [:]
+        for (row, y) in Set(keys.map(\.y)).sorted().enumerated() {
+            for (key, column) in zip(keys.filter { $0.y == y }, columns[row]) { out[key.index] = LED(row: row, column: column) }
+        }
+        return out
+    }()
+
     public static func key(index: Int) -> LayoutKey? { keys.first { $0.index == index } }
 
     private static func build() -> [LayoutKey] {

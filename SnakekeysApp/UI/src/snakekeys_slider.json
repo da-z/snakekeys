@@ -9,12 +9,13 @@
       "value": 1.2,
       "min": 0.1,
       "max": 4.0,
-      "name": ""
+      "name": "",
+      "disabled": false
     },
     "role": "slider",
     "label": "'Actuation point'",
     "focusable": true,
-    "cursor": "'pointer'",
+    "cursor": "s.disabled ? 'default' : 'pointer'",
     "interaction": {
       "use": "snakekeys_slider"
     },
@@ -33,6 +34,7 @@
       },
       {
         "name": "fill",
+        "when": "!s.disabled",
         "shape": "rect",
         "radius": 3,
         "boxExpr": "[14, ui.h / 2 - 3, (ui.w - 28) * (s.value - s.min) / (s.max - s.min), 6]",
@@ -44,13 +46,39 @@
         ]
       },
       {
+        "name": "fillDisabled",
+        "when": "s.disabled",
+        "shape": "rect",
+        "radius": 3,
+        "boxExpr": "[14, ui.h / 2 - 3, (ui.w - 28) * (s.value - s.min) / (s.max - s.min), 6]",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.track}"
+          }
+        ]
+      },
+      {
         "name": "thumb",
+        "when": "!s.disabled",
         "shape": "ellipse",
         "boxExpr": "[14 + (ui.w - 28) * (s.value - s.min) / (s.max - s.min) - 10, ui.h / 2 - 10, 20, 20]",
         "effects": [
           {
             "type": "fill",
             "color": "{hk.fill}"
+          }
+        ]
+      },
+      {
+        "name": "thumbDisabled",
+        "when": "s.disabled",
+        "shape": "ellipse",
+        "boxExpr": "[14 + (ui.w - 28) * (s.value - s.min) / (s.max - s.min) - 10, ui.h / 2 - 10, 20, 20]",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.dim}"
           }
         ]
       },

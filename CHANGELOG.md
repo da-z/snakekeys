@@ -4,6 +4,15 @@ All notable changes to Snakekeys are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). The `VERSION` file holds the current number.
 
+## [0.6.0] - 2026-12-08
+
+### Added
+- Selected keys blink white on the keyboard.
+
+### Changed
+- On Factory Default, which the keyboard locks, the actuation, rapid trigger, and lighting effect controls are
+  disabled. Brightness stays available.
+
 ## [0.5.0] - 2026-12-08
 
 First public release. It supports the Razer Huntsman V3 Pro Tenkeyless (`1532:02a7`) only.

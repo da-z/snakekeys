@@ -9,13 +9,14 @@
       "color": "#ffffff",
       "index": 0,
       "picked": false,
-      "x": 0
+      "x": 0,
+      "disabled": false
     },
     "role": "button",
     "label": "s.color",
     "focusable": true,
-    "cursor": "'pointer'",
-    "interaction": "({ click(s) { return { $cmd: 'swatch', $args: { index: s.index } }; } })",
+    "cursor": "s.disabled ? 'default' : 'pointer'",
+    "interaction": "({ click(s) { if (!s.disabled) return { $cmd: 'swatch', $args: { index: s.index } }; } })",
     "layers": [
       {
         "name": "ring",
@@ -37,6 +38,18 @@
           {
             "type": "fill",
             "colorExpr": "s.color"
+          }
+        ]
+      },
+      {
+        "name": "shade",
+        "shape": "ellipse",
+        "when": "s.disabled",
+        "boxExpr": "[0, 0, ui.w, ui.h]",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.shade}"
           }
         ]
       },

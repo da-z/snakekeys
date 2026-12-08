@@ -94,9 +94,17 @@ until the next start. **verified** (a static colour, rainbow wave and brightness
 | starlight | `store 05 07 00 <speed 1-3> 00` or `… 01 r g b` |
 | wheel | `store 05 0A <dir 1/2> 28 00` |
 
+- While Factory Default is the active profile, `0F:02` is answered with OK but the effect does not change. Brightness
+  (`0F:04`) does. A custom frame is still shown. **verified**
 - Brightness: `0F:04 store 05 value` (0 to 255), read with `0F:84 01 05 00`. **verified**
 - The current effect and its colour: `0F:82 00 05` followed by 7 more bytes returns `00 05 effect dir/speed … r g b`. **verified**
-- Synapse's own lighting is streamed with `0F:03` frames (custom matrix); Snakekeys does not use them.
+- Custom frame: `0F:03 00 00 <row> 00 15` followed by 22 RGB colors, one command for each of 6 rows, as Synapse
+  streams its lighting. `0F:02 00 00 08 00 00 00` shows it. **verified**
+- Setting an effect again does not reliably end a custom frame. The command is accepted and `0F:82` reports the effect,
+  but the keys often keep the frame. Switching to another profile and back (`05:04`) ends it; set the effect again
+  afterwards. **verified** (three times in a row, with color cycle)
+- LED grid: Razer's standard rows and columns (`Layout.swift`). Esc `(0,1)`, W `(2,3)` and Space `(5,7)` are
+  **verified**; the other keys are assumed.
 
 ## Key indices
 

@@ -17,6 +17,7 @@ Snakekeys works on the **Razer Huntsman V3 Pro Tenkeyless** (`1532:02a7`), which
 | Snap tap | Turn on or off and choose which two keys it uses |
 | Profiles | List profiles with their names and LED colors, switch the active profile on the keyboard, and follow the Fn hotkeys |
 | Lighting | Static, breathing, color cycle, rainbow wave (both directions), wheel, reactive, starlight, and off. Also sets brightness and shows the current effect |
+| Finding keys | Selected keys blink white on the keyboard three times, and then your lighting returns. If a key ever stays lit, press a profile hotkey such as Fn+Home |
 | Not yet | Creating or renaming profiles, key remapping, macros, Hypershift, and the other snap tap modes |
 
 **Risk:** Snakekeys writes to the keyboard's memory. Nothing it does has damaged a keyboard, but there is no warranty (see [LICENSE](LICENSE)). Razer Synapse can restore the keyboard to a known state, and so can the keyboard's built-in presets (Fn+Home and the other profile hotkeys).

@@ -28,6 +28,8 @@
       "summary": "",
       "status": "",
       "busy": false,
+      "locked": false,
+      "lightLocked": false,
       "deviceName": "Keyboard",
       "lightOn_wave": false,
       "lightOn_wave2": false,
@@ -337,6 +339,7 @@
           "max": 4.0
         },
         "bind": {
+          "disabled": "locked",
           "value": "mm"
         }
       },
@@ -353,7 +356,10 @@
           "cmd": "apply",
           "arg": ""
         },
-        "when": "s.section === 'actuation'"
+        "when": "s.section === 'actuation'",
+        "bind": {
+          "disabled": "locked"
+        }
       },
       {
         "use": "snakekeys_slider",
@@ -370,6 +376,7 @@
           "max": 1.0
         },
         "bind": {
+          "disabled": "locked",
           "value": "rtDown"
         }
       },
@@ -388,6 +395,7 @@
           "max": 1.0
         },
         "bind": {
+          "disabled": "locked",
           "value": "rtUp"
         }
       },
@@ -404,7 +412,10 @@
           "cmd": "rtOn",
           "arg": ""
         },
-        "when": "s.section === 'rapid'"
+        "when": "s.section === 'rapid'",
+        "bind": {
+          "disabled": "locked"
+        }
       },
       {
         "use": "snakekeys_button",
@@ -419,7 +430,10 @@
           "cmd": "rtOff",
           "arg": ""
         },
-        "when": "s.section === 'rapid'"
+        "when": "s.section === 'rapid'",
+        "bind": {
+          "disabled": "locked"
+        }
       },
       {
         "use": "snakekeys_button",
@@ -435,6 +449,7 @@
           "cmd": "continuous"
         },
         "bind": {
+          "disabled": "locked",
           "on": "continuousOn"
         }
       },
@@ -493,6 +508,7 @@
           "color": "color",
           "index": "index",
           "picked": "picked",
+          "disabled": "disabled",
           "x": "x"
         }
       },
@@ -529,6 +545,7 @@
           "arg": "wave"
         },
         "bind": {
+          "disabled": "lightLocked",
           "on": "lightOn_wave"
         }
       },
@@ -547,6 +564,7 @@
           "arg": "wave2"
         },
         "bind": {
+          "disabled": "lightLocked",
           "on": "lightOn_wave2"
         }
       },
@@ -565,6 +583,7 @@
           "arg": "spectrum"
         },
         "bind": {
+          "disabled": "lightLocked",
           "on": "lightOn_spectrum"
         }
       },
@@ -583,6 +602,7 @@
           "arg": "wheel"
         },
         "bind": {
+          "disabled": "lightLocked",
           "on": "lightOn_wheel"
         }
       },
@@ -601,6 +621,7 @@
           "arg": "static"
         },
         "bind": {
+          "disabled": "lightLocked",
           "on": "lightOn_static"
         }
       },
@@ -619,6 +640,7 @@
           "arg": "breathing"
         },
         "bind": {
+          "disabled": "lightLocked",
           "on": "lightOn_breathing"
         }
       },
@@ -637,6 +659,7 @@
           "arg": "reactive"
         },
         "bind": {
+          "disabled": "lightLocked",
           "on": "lightOn_reactive"
         }
       },
@@ -655,6 +678,7 @@
           "arg": "starlight"
         },
         "bind": {
+          "disabled": "lightLocked",
           "on": "lightOn_starlight"
         }
       },
@@ -673,6 +697,7 @@
           "arg": "off"
         },
         "bind": {
+          "disabled": "lightLocked",
           "on": "lightOn_off"
         }
       }

@@ -30,6 +30,9 @@ protocol Hardware: Sendable {
     func lighting() throws -> LightingEffect?
     func brightness() throws -> Int
     func setBrightness(_ percent: Int, persist: Bool) throws
+    func startBlink(_ keys: Set<Int>) throws -> Int?
+    func stepBlink(_ ticket: Int) throws -> Bool
+    func stopBlink() throws
 }
 
 final class RealHardware: Hardware, @unchecked Sendable {
@@ -77,6 +80,11 @@ final class RealHardware: Hardware, @unchecked Sendable {
     func lighting() throws -> LightingEffect? { try locked { try $0.lighting() } }
     func brightness() throws -> Int { try locked { try $0.brightness() } }
     func setBrightness(_ percent: Int, persist: Bool) throws { try locked { try $0.setBrightness(percent, persist: persist) } }
+    private let blinker = KeyBlinker()
+    private var now: Double { ProcessInfo.processInfo.systemUptime }
+    func startBlink(_ keys: Set<Int>) throws -> Int? { try locked { try blinker.start(keys: keys, on: $0, now: now) } }
+    func stepBlink(_ ticket: Int) throws -> Bool { try locked { try blinker.step(ticket, on: $0, now: now) } }
+    func stopBlink() throws { try locked { try blinker.stop(on: $0) } }
 }
 
 /// For snapshots and tests: a board where only the spacebar differs.
@@ -102,6 +110,9 @@ final class PreviewHardware: Hardware, @unchecked Sendable {
     func lighting() throws -> LightingEffect? { .staticColor(RGB(0x0A, 0x84, 0xFF)) }
     func brightness() throws -> Int { 100 }
     func setBrightness(_ percent: Int, persist: Bool) throws {}
+    func startBlink(_ keys: Set<Int>) throws -> Int? { nil }
+    func stepBlink(_ ticket: Int) throws -> Bool { false }
+    func stopBlink() throws {}
 }
 
 // MARK: - The screen
@@ -188,7 +199,7 @@ final class PreviewHardware: Hardware, @unchecked Sendable {
             ])
         }
         let swatches = Self.palette.enumerated().map { i, c in
-            JSON.object(["color": .string(c), "index": .number(Double(i)), "picked": .bool(i == swatch), "x": .number(section == .light ? 44 + Double(i) * 40 : -100)])
+            JSON.object(["color": .string(c), "index": .number(Double(i)), "picked": .bool(i == swatch), "disabled": .bool(lightLocked), "x": .number(section == .light ? 44 + Double(i) * 40 : -100)])
         }
         var lightOn: [String: JSON] = [:]
         for name in ["wave", "wave2", "spectrum", "wheel", "static", "breathing", "reactive", "starlight", "off"] {
@@ -202,11 +213,15 @@ final class PreviewHardware: Hardware, @unchecked Sendable {
             "rtUpText": .string(String(format: "%.1f mm", rtUp)), "rtDownText": .string(String(format: "%.1f mm", rtDown)),
             "continuousOn": .bool(data.continuous), "snapText": .string(snapText),
             "bri": .number(Double(brightness) / 10), "briText": .string("\(brightness)%"),
-            "summary": .string(summary), "status": .string(status), "busy": .bool(busy),
+            "summary": .string(summary), "status": .string(status), "busy": .bool(busy), "locked": .bool(currentSlot.isLocked), "lightLocked": .bool(lightLocked),
         ]) { a, _ in a })
     }
 
+    /// The keyboard ignores a new effect while its active profile is Factory Default (brightness still changes).
+    private var lightLocked: Bool { (active ?? currentSlot).isLocked }
+
     private var summary: String {
+        if section == .light && lightLocked { return "Factory Default keeps its own effect: pick another profile to change it. Brightness works here too." }
         if section == .light { return "Pick a colour for Static, Breathing, Reactive and Starlight; the rainbow effects use their own colours." }
         if section == .snap { return "" }
         let slot = currentSlot
@@ -225,9 +240,10 @@ final class PreviewHardware: Hardware, @unchecked Sendable {
         case "key":
             if let id = params["id"]?.number.map(Int.init) {
                 if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+                blinkSelection()
             }
-        case "selectAll": selected = Set(model.keyIndices)
-        case "clear": selected = []
+        case "selectAll": selected = Set(model.keyIndices); blinkSelection()
+        case "clear": selected = []; blinkSelection()
         case "reload": detect()
         case "slider": slider(params)
         case "apply": apply()
@@ -269,6 +285,32 @@ final class PreviewHardware: Hardware, @unchecked Sendable {
 
     // MARK: Talking to the keyboard (off the UI thread)
 
+    /// Blinks the selected keys on the keyboard itself. A failure only costs the blink, so it is not reported.
+    private func blinkSelection() {
+        let keys = selected
+        io.async { [self] in
+            if keys.isEmpty { try? hardware.stopBlink() }
+            else if let ticket = (try? hardware.startBlink(keys)) ?? nil { stepBlink(ticket) }
+        }
+    }
+
+    /// On the I/O queue: one frame, then the next one after a pause in which other work gets its turn. A failure is
+    /// tried again a few times, since the step that ends a blink is what puts the lighting and profile back.
+    private func stepBlink(_ ticket: Int, failures: Int = 0) {
+        do {
+            guard try hardware.stepBlink(ticket) else { return }
+            io.asyncAfter(deadline: .now() + 0.02) { [self] in stepBlink(ticket) }
+        } catch {
+            guard failures < 5 else { return }
+            io.asyncAfter(deadline: .now() + 0.5) { [self] in stepBlink(ticket, failures: failures + 1) }
+        }
+    }
+
+    /// Puts the lighting back before the app ends.
+    func endBlink() {
+        io.sync { try? hardware.stopBlink() }
+    }
+
     /// Runs `work` on the I/O queue; its outcome goes to the status line. `then` runs on the UI thread after success.
     private func run(_ done: String, then: (@Sendable () -> Void)? = nil, _ work: @escaping @Sendable () throws -> Void) {
         io.async { [self] in
@@ -285,6 +327,7 @@ final class PreviewHardware: Hardware, @unchecked Sendable {
     private func switchKeyboard(to index: Int) {
         busy = true; status = "Switching the keyboard to \(currentSlot.name)…"
         io.async { [self] in
+            try? hardware.stopBlink()
             do {
                 try hardware.activate(index)
                 post { [self] in active = slots.first { $0.index == index }; load() }
@@ -444,14 +487,16 @@ final class PreviewHardware: Hardware, @unchecked Sendable {
         }
         lightMode = name
         run("Lighting: \(["spectrum": "colour cycle", "wave": "rainbow wave", "wave2": "rainbow wave (reversed)", "wheel": "rainbow wheel"][name] ?? name).") { [hardware] in
+            try hardware.stopBlink()
             try hardware.light(effect, persist: true)
         }
     }
 
     /// For snapshots: sample state with a few keys selected.
-    func preview(selecting keys: [Int], mm value: Double, section s: String = "actuation") {
+    func preview(selecting keys: [Int], mm value: Double, section s: String = "actuation", profile shown: Int = 1) {
+        profile = shown
         data = (try? hardware.data(currentSlot)) ?? ProfileData()
-        active = slots.first { $0.index == 1 }
+        active = slots.first { $0.index == shown }
         selected = Set(keys); mm = value
         section = Section(rawValue: s) ?? .actuation
         snap = SnapTap(enabled: true, first: 0x1F, second: 0x21)
@@ -491,11 +536,12 @@ final class SnakekeysApp: ScreenWindowDelegate {
             app, showing: screen, width: size.width, height: size.height, bundle: resources.bundle, delegate: self)
         // (opening the app again brings this window forward)
         instance?.serve { [weak app, weak self] token in
-            _ = app?.post { _ = self?.window?.window.activate(token) }
+            _ = app?.post { [weak self] in _ = self?.window?.window.activate(token) }
         }
         screen.detect()
         poller = try? app.startTimer(ms: 1500, repeats: true) { [weak screen] in screen?.poll() }
         app.run()
+        screen.endBlink()
     }
 
     func snapshot(to folder: URL) throws -> [URL] {
@@ -506,6 +552,12 @@ final class SnakekeysApp: ScreenWindowDelegate {
                 screen.preview(selecting: keys, mm: mm, section: section)
                 shots.append(ScreenSnapshot("snakekeys-\(section)-\(mode)", screen, ["Mode/\(mode)"], size))
             }
+        }
+        // (Factory Default: what would write to it is disabled)
+        for section in ["actuation", "rapid", "light"] {
+            let screen = SnakekeysScreen(hardware: PreviewHardware())
+            screen.preview(selecting: [0x3D], mm: 2.0, section: section, profile: 0)
+            shots.append(ScreenSnapshot("snakekeys-\(section)-locked", screen, ["Mode/dark"], size))
         }
         return try app.snapshots(shots, bundle: resources.bundle, to: folder)
     }

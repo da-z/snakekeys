@@ -9,18 +9,20 @@
       "label": "",
       "cmd": "",
       "arg": "",
-      "on": false
+      "on": false,
+      "disabled": false
     },
     "role": "button",
     "label": "s.label",
     "focusable": true,
-    "cursor": "'pointer'",
-    "interaction": "({ click(s) { if (s.cmd) return { $cmd: s.cmd, $args: { arg: s.arg } }; } })",
+    "cursor": "s.disabled ? 'default' : 'pointer'",
+    "interaction": "({ click(s) { if (s.cmd && !s.disabled) return { $cmd: s.cmd, $args: { arg: s.arg } }; } })",
     "layers": [
       {
         "name": "face",
         "shape": "rect",
         "radius": 7,
+        "when": "!s.disabled",
         "effects": [
           {
             "type": "fill",
@@ -32,7 +34,7 @@
         "name": "faceOn",
         "shape": "rect",
         "radius": 7,
-        "when": "s.on",
+        "when": "s.on && !s.disabled",
         "effects": [
           {
             "type": "fill",
@@ -52,7 +54,7 @@
         "size": 13,
         "color": "{hk.ink}",
         "align": "center",
-        "when": "!s.on"
+        "when": "!s.on && !s.disabled"
       },
       {
         "name": "labelOn",
@@ -66,7 +68,47 @@
         "size": 13,
         "color": "{hk.tabOnInk}",
         "align": "center",
-        "when": "s.on"
+        "when": "s.on && !s.disabled"
+      },
+      {
+        "name": "faceDisabledOn",
+        "shape": "rect",
+        "radius": 7,
+        "when": "s.disabled && s.on",
+        "effects": [
+          {
+            "type": "fill",
+            "color": "{hk.button}"
+          }
+        ]
+      },
+      {
+        "name": "faceDisabled",
+        "shape": "rect",
+        "radius": 7,
+        "when": "s.disabled",
+        "effects": [
+          {
+            "type": "stroke",
+            "width": 1,
+            "color": "{hk.button}",
+            "position": "inside"
+          }
+        ]
+      },
+      {
+        "name": "labelDisabled",
+        "text": "s.label",
+        "when": "s.disabled",
+        "frame": {
+          "l": 4,
+          "r": 4,
+          "t": 8,
+          "h": 18
+        },
+        "size": 13,
+        "color": "{hk.dim}",
+        "align": "center"
       },
       {
         "name": "focus",
