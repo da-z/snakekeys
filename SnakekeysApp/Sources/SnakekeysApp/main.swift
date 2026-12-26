@@ -834,4 +834,7 @@ struct SnakekeysSwiftUIApp: App {
     }
 }
 
-MainActor.assumeIsolated { SnakekeysSwiftUIApp.main() }
+MainActor.assumeIsolated {
+    _Scenes.drawsDocumentMenuBar = false
+    SnakekeysSwiftUIApp.main()
+}
