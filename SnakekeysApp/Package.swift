@@ -10,14 +10,14 @@ let ooidget = ProcessInfo.processInfo.environment["OOIDGET_DIR"] ?? "../libs"
 let package = Package(
     name: "SnakekeysApp",
     dependencies: [
-        .package(name: "ooidget-swift", path: "\(ooidget)/ooidget-swift"),
+        .package(name: "freewing", path: "\(ooidget)/ooidget-swift"),
         .package(name: "SnakekeysKit", path: "../SnakekeysKit"),
     ],
     targets: [
         .executableTarget(
             name: "snakekeys",
             dependencies: [
-                .product(name: "OoidgetKit", package: "ooidget-swift"),
+                .product(name: "OoidgetKit", package: "freewing"),
                 .product(name: "SnakekeysKit", package: "SnakekeysKit"),
             ],
             path: "Sources/SnakekeysApp", swiftSettings: [.swiftLanguageMode(.v5)])
