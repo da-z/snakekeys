@@ -1,5 +1,5 @@
 {
-  "originHash" : "2d6a6cbf544340b77c11bf6e9016ffe6b84899dad58dd363e2f7fa72a36f7b21",
+  "originHash" : "0724bd7a63824be3d37fbd6458c389813cc5257caf88926dfbc9b4a5aa2763c5",
   "pins" : [
     {
       "identity" : "opencombine",
@@ -7,6 +7,15 @@
       "location" : "https://github.com/OpenCombine/OpenCombine.git",
       "state" : {
         "revision" : "1c6f02c7ed8140c0ba7a783aaddb6e0685a0037b"
+      }
+    },
+    {
+      "identity" : "swift-syntax",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-syntax.git",
+      "state" : {
+        "revision" : "050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf",
+        "version" : "604.0.0"
       }
     }
   ],

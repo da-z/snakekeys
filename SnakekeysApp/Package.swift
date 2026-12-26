@@ -4,20 +4,20 @@
 import Foundation
 import PackageDescription
 
-// The folder holding ooidget-swift, ooidget-native and ooidget-core: the submodules in libs/ by default.
-let ooidget = ProcessInfo.processInfo.environment["OOIDGET_DIR"] ?? "../libs"
+// Freewing's checkout: sibling ../../freewing by default (override with FREEWING_DIR).
+let freewingPath = ProcessInfo.processInfo.environment["FREEWING_DIR"] ?? "../../freewing"
 
 let package = Package(
     name: "SnakekeysApp",
     dependencies: [
-        .package(name: "freewing", path: "\(ooidget)/ooidget-swift"),
+        .package(name: "freewing", path: freewingPath),
         .package(name: "SnakekeysKit", path: "../SnakekeysKit"),
     ],
     targets: [
         .executableTarget(
             name: "snakekeys",
             dependencies: [
-                .product(name: "OoidgetKit", package: "freewing"),
+                .product(name: "FreewingKit", package: "freewing"),
                 .product(name: "SnakekeysKit", package: "SnakekeysKit"),
             ],
             path: "Sources/SnakekeysApp", swiftSettings: [.swiftLanguageMode(.v5)])

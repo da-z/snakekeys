@@ -3,7 +3,7 @@
 import Foundation
 import SnakekeysKit
 import Observation
-import OoidgetKit
+import FreewingKit
 
 // MARK: - The keyboard, or a stand-in for it
 
