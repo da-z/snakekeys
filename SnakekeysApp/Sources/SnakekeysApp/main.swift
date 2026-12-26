@@ -828,6 +828,7 @@ struct SnakekeysSwiftUIApp: App {
         WindowGroup("Snakekeys") {
             SnakekeysRootView(vm: vm)
         }
+        .windowResizability(.contentSize)
     }
 }
 
