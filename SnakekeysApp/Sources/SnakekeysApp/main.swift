@@ -1,20 +1,33 @@
-//   snakekeys                       the window
-//   snakekeys --snapshot <folder>  its screen drawn offscreen into PNGs, with sample data; no window, no keyboard
+// Snakekeys — pure SwiftUI app for Razer analog keyboards on Linux (per-key actuation, rapid trigger, snap tap, lighting).
 import Foundation
-import SnakekeysKit
 import Observation
-import FreewingKit
+import SnakekeysKit
+import SwiftUI
 
-// MARK: - The keyboard, or a stand-in for it
+// MARK: - Industrial Hardware Palette (carbon chassis, studio gray canvas, acid green, electric cyan, safety orange)
 
-/// Everything one profile holds that the screen shows.
+private enum Palette {
+    static let canvas = Color(red: 0.918, green: 0.918, blue: 0.910)          // #EAEAE8 studio surface
+    static let panel = Color(red: 0.953, green: 0.953, blue: 0.945)           // #F3F3F1 elevated light card
+    static let chassis = Color(red: 0.094, green: 0.102, blue: 0.114)         // #181A1D matte carbon chassis
+    static let keycap = Color(red: 0.145, green: 0.157, blue: 0.173)          // #25282C keycap fill
+    static let keycapBorder = Color(red: 0.220, green: 0.239, blue: 0.263)    // #383D43 machined graphite edge
+    static let ink = Color(red: 0.102, green: 0.110, blue: 0.125)             // #1A1C20 primary dark text
+    static let steel = Color(red: 0.451, green: 0.482, blue: 0.522)           // #737B85 secondary steel text
+    static let divider = Color(red: 0.816, green: 0.827, blue: 0.843)         // #D0D3D7 hairline divider
+    static let acidGreen = Color(red: 0.420, green: 0.878, blue: 0.122)       // #6BE01F actuation / active
+    static let electricCyan = Color(red: 0.000, green: 0.659, blue: 1.000)    // #00A8FF rapid trigger / selection
+    static let safetyOrange = Color(red: 1.000, green: 0.478, blue: 0.102)    // #FF7A1A snap tap / locked
+}
+
+// MARK: - Hardware Abstraction
+
 struct ProfileData: Sendable {
     var actuation: [Int: KeyActuation] = [:]
     var rapid: [Int: RapidTrigger] = [:]
     var continuous = false
 }
 
-/// What the screen needs of the keyboard; blocking, so only ever called off the UI thread.
 protocol Hardware: Sendable {
     func device() throws -> DeviceModel
     func profiles() throws -> [ProfileSlot]
@@ -57,8 +70,10 @@ final class RealHardware: Hardware, @unchecked Sendable {
     func activate(_ index: Int) throws { try locked { try $0.activateProfile(index) } }
     func data(_ slot: ProfileSlot) throws -> ProfileData {
         try locked { k in
-            ProfileData(actuation: try k.actuationTable(slot.target), rapid: try k.rapidTriggerTable(slot.target),
-                        continuous: (try? k.continuousRapidTrigger(slot.target)) ?? false)
+            ProfileData(
+                actuation: try k.actuationTable(slot.target),
+                rapid: try k.rapidTriggerTable(slot.target),
+                continuous: (try? k.continuousRapidTrigger(slot.target)) ?? false)
         }
     }
     func writeActuation(_ slot: ProfileSlot, keys: [Int], millimetres: Double, alsoLive: Bool) throws {
@@ -87,7 +102,6 @@ final class RealHardware: Hardware, @unchecked Sendable {
     func stopBlink() throws { try locked { try blinker.stop(on: $0) } }
 }
 
-/// For snapshots and tests: a board where only the spacebar differs.
 final class PreviewHardware: Hardware, @unchecked Sendable {
     func device() throws -> DeviceModel { .huntsmanV3ProTKL }
     func profiles() throws -> [ProfileSlot] { ProfileSlot.all }
@@ -107,7 +121,7 @@ final class PreviewHardware: Hardware, @unchecked Sendable {
     func snapTap() throws -> SnapTap { SnapTap(enabled: true, first: 0x1F, second: 0x21) }
     func setSnapTap(_ value: SnapTap) throws {}
     func light(_ effect: LightingEffect, persist: Bool) throws {}
-    func lighting() throws -> LightingEffect? { .staticColor(RGB(0x0A, 0x84, 0xFF)) }
+    func lighting() throws -> LightingEffect? { .staticColor(RGB(0x00, 0xA8, 0xFF)) }
     func brightness() throws -> Int { 100 }
     func setBrightness(_ percent: Int, persist: Bool) throws {}
     func startBlink(_ keys: Set<Int>) throws -> Int? { nil }
@@ -115,364 +129,306 @@ final class PreviewHardware: Hardware, @unchecked Sendable {
     func stopBlink() throws {}
 }
 
-// MARK: - The screen
+// MARK: - View Model
 
-@Observable final class SnakekeysScreen: Screen {
-    let root = "snakekeys"
-    let title = "Snakekeys"
+@Observable
+final class SnakekeysModel: @unchecked Sendable {
+    enum Section: String, CaseIterable, Identifiable {
+        case actuation, rapid, snap, light
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .actuation: return "Actuation"
+            case .rapid: return "Rapid Trigger"
+            case .snap: return "Snap Tap"
+            case .light: return "Lighting"
+            }
+        }
+        var accent: Color {
+            switch self {
+            case .actuation: return Palette.acidGreen
+            case .rapid: return Palette.electricCyan
+            case .snap: return Palette.safetyOrange
+            case .light: return Palette.electricCyan
+            }
+        }
+    }
+
+    static let lightSwatches: [(hex: String, color: Color)] = [
+        ("#6BE01F", Palette.acidGreen),
+        ("#00A8FF", Palette.electricCyan),
+        ("#FF7A1A", Palette.safetyOrange),
+        ("#FF3B30", Color(red: 1.0, green: 0.23, blue: 0.19)),
+        ("#FFD60A", Color(red: 1.0, green: 0.84, blue: 0.04)),
+        ("#00C7BE", Color(red: 0.0, green: 0.78, blue: 0.75)),
+        ("#BF5AF2", Color(red: 0.75, green: 0.35, blue: 0.95)),
+        ("#FFFFFF", Color.white),
+    ]
+
+    static let lightModes: [(id: String, label: String)] = [
+        ("wave", "Wave"),
+        ("wave2", "Wave Rev"),
+        ("spectrum", "Spectrum"),
+        ("wheel", "Wheel"),
+        ("static", "Static"),
+        ("breathing", "Breathing"),
+        ("reactive", "Reactive"),
+        ("starlight", "Starlight"),
+        ("off", "Off"),
+    ]
 
     private let hardware: Hardware
     private let io = DispatchQueue(label: "snakekeys.io")
-    /// Runs work on the UI thread (the application's `post`); a snapshot runs it at once.
-    var post: (@escaping @Sendable () -> Void) -> Void = { $0() }
+    private var pollTimer: Timer?
 
-    private enum Section: String, CaseIterable {
-        case actuation, rapid, snap, light
-        var label: String { ["actuation": "Actuation", "rapid": "Rapid Trigger", "snap": "Snap Tap", "light": "Lighting"][rawValue]! }
-    }
-    private static let palette = ["#FF3B30", "#FF9500", "#FFD60A", "#34C759", "#00C7BE", "#0A84FF", "#BF5AF2", "#FFFFFF"]
+    var model = DeviceModel.huntsmanV3ProTKL
+    var slots: [ProfileSlot] = ProfileSlot.all
+    var profile = 1
+    var active: ProfileSlot?
+    var data = ProfileData()
+    var selected: Set<Int> = []
+    var section: Section = .actuation
+    var mm = 1.2
+    var rtUp = 0.3
+    var rtDown = 0.3
+    var snap = SnapTap(enabled: false, first: 0x1F, second: 0x21)
+    var swatch = 0
+    var lightMode: String?
+    var brightness = 100.0
+    var status = "Ready"
+    var busy = false
 
-    private var model = DeviceModel.huntsmanV3ProTKL
-    private var layout: [LayoutKey] { model.layout }
-    private var slots: [ProfileSlot] = ProfileSlot.all
-    private var profile = 1
-    private var active: ProfileSlot?
-    private var data = ProfileData()
-    private var selected: Set<Int> = []
-    private var section = Section.actuation
-    private var mm = 1.2
-    private var rtUp = 0.3
-    private var rtDown = 0.3
-    private var snap = SnapTap(enabled: false, first: 0x1F, second: 0x21)
-    private var swatch = 5
-    private var lightMode: String?
-    private var brightness = 100
-    private var status = ""
-    private var busy = false
-
-    init(hardware: Hardware) { self.hardware = hardware }
-
-    /// The button name and the palette colour of an effect the keyboard reports.
-    private func apply(lighting effect: LightingEffect?) {
-        guard let effect else { return }
-        var colour: RGB?
-        switch effect {
-        case .off: lightMode = "off"
-        case .staticColor(let c): lightMode = "static"; colour = c
-        case .breathing(let c): lightMode = "breathing"; colour = c
-        case .spectrum: lightMode = "spectrum"
-        case .wave(let reversed): lightMode = reversed ? "wave2" : "wave"
-        case .reactive(_, let c): lightMode = "reactive"; colour = c
-        case .starlight(_, let c): lightMode = "starlight"; colour = c
-        case .wheel: lightMode = "wheel"
+    init(hardware: Hardware = RealHardware()) {
+        self.hardware = hardware
+        detect()
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            self?.poll()
         }
-        if let colour, let i = Self.palette.firstIndex(where: { RGB(hex: $0) == colour }) { swatch = i }
     }
 
-    private var currentSlot: ProfileSlot { slots.first { $0.index == profile } ?? slots[0] }
-    private let unit = 50.0
-    private let originX = 44.0
-    private let originY = 100.0
-    private func keyName(_ i: Int) -> String { model.key(index: i)?.label ?? String(format: "0x%02X", i) }
+    var layout: [LayoutKey] { model.layout }
+    var currentSlot: ProfileSlot { slots.first { $0.index == profile } ?? slots[0] }
+    var lightLocked: Bool { (active ?? currentSlot).isLocked }
 
-    var state: JSON {
-        let gap = 8.0, tabWidth = min(150.0, (912 - gap * Double(slots.count - 1)) / Double(slots.count))
-        let profiles = slots.enumerated().map { i, slot in
-            JSON.object([
-                "label": .string(slot.name), "index": .number(Double(slot.index)), "active": .bool(slot.index == profile),
-                "x": .number(44 + Double(i) * (tabWidth + gap)), "w": .number(tabWidth), "color": .string(slot.ledColor),
-            ])
-        }
-        let sections = Section.allCases.enumerated().map { i, s in
-            JSON.object(["label": .string(s.label), "index": .number(Double(i)), "active": .bool(s == section),
-                         "x": .number(44 + Double(i) * 138), "name": .string(s.rawValue)])
-        }
-        let keys = layout.map { key in
-            let value = data.actuation[key.index]?.millimetres
-            return JSON.object([
-                "id": .number(Double(key.index)), "label": .string(key.label),
-                "sub": .string(value.map { String(format: "%.1f", $0) } ?? "–"),
-                "selected": .bool(selected.contains(key.index)), "level": .number((value ?? 0) / 4.0),
-                "rt": .bool(data.rapid[key.index]?.enabled ?? false),
-                "x": .number(originX + key.x * unit), "y": .number(originY + key.y * unit),
-                "w": .number(key.width * unit - 4), "h": .number(unit - 4),
-            ])
-        }
-        let swatches = Self.palette.enumerated().map { i, c in
-            JSON.object(["color": .string(c), "index": .number(Double(i)), "picked": .bool(i == swatch), "disabled": .bool(lightLocked), "x": .number(section == .light ? 44 + Double(i) * 40 : -100)])
-        }
-        var lightOn: [String: JSON] = [:]
-        for name in ["wave", "wave2", "spectrum", "wheel", "static", "breathing", "reactive", "starlight", "off"] {
-            lightOn["lightOn_" + name] = .bool(lightMode == name)
-        }
-        let snapText = "Snap Tap is \(snap.enabled ? "on" : "off"): \(keyName(snap.first)) + \(keyName(snap.second))"
-        return .object(lightOn.merging([
-            "deviceName": .string(model.name), "profiles": .array(profiles), "keys": .array(keys), "sections": .array(sections), "swatches": .array(swatches),
-            "section": .string(section.rawValue), "mm": .number(mm), "mmText": .string(String(format: "%.1f mm", mm)),
-            "rtUp": .number(rtUp), "rtDown": .number(rtDown),
-            "rtUpText": .string(String(format: "%.1f mm", rtUp)), "rtDownText": .string(String(format: "%.1f mm", rtDown)),
-            "continuousOn": .bool(data.continuous), "snapText": .string(snapText),
-            "bri": .number(Double(brightness) / 10), "briText": .string("\(brightness)%"),
-            "summary": .string(summary), "status": .string(status), "busy": .bool(busy), "locked": .bool(currentSlot.isLocked), "lightLocked": .bool(lightLocked),
-        ]) { a, _ in a })
-    }
+    func keyName(_ i: Int) -> String { model.key(index: i)?.label ?? String(format: "0x%02X", i) }
 
-    /// The keyboard ignores a new effect while its active profile is Factory Default (brightness still changes).
-    private var lightLocked: Bool { (active ?? currentSlot).isLocked }
-
-    private var summary: String {
-        if section == .light && lightLocked { return "Factory Default keeps its own effect: pick another profile to change it. Brightness works here too." }
-        if section == .light { return "Pick a colour for Static, Breathing, Reactive and Starlight; the rainbow effects use their own colours." }
-        if section == .snap { return "" }
+    var summary: String {
+        if section == .light && lightLocked {
+            return "Factory Default keeps its own effect. Pick another profile to change it; brightness works here too."
+        }
+        if section == .light {
+            return "Pick a swatch for Static, Breathing, Reactive, and Starlight."
+        }
+        if section == .snap {
+            return "Snap Tap is \(snap.enabled ? "ON" : "OFF"): \(keyName(snap.first)) + \(keyName(snap.second))"
+        }
         let slot = currentSlot
-        if selected.isEmpty { return "Click keys to select them. \(slot.name)" + (slot.isLocked ? " is locked." : ".") }
+        if selected.isEmpty {
+            return "Click keys on the deck to select them. \(slot.name)\(slot.isLocked ? " is locked." : ".")"
+        }
         let names = layout.filter { selected.contains($0.index) }.map(\.label)
         let list = names.count <= 6 ? names.joined(separator: ", ") : "\(names.count) keys"
-        return "\(list) on \(slot.name)" + (slot.isLocked ? " (locked, cannot be changed)" : "")
+        return "\(list) on \(slot.name)\(slot.isLocked ? " (locked)" : "")"
     }
 
-    func handle(_ command: String, _ params: JSON) -> [ScreenAction] {
-        switch command {
-        case "profile":
-            if let i = params["index"]?.number.map(Int.init), slots.contains(where: { $0.index == i }) { profile = i; switchKeyboard(to: i) }
-        case "section":
-            if let name = params["name"]?.string, let s = Section(rawValue: name) { section = s }
-        case "key":
-            if let id = params["id"]?.number.map(Int.init) {
-                if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
-                blinkSelection()
-            }
-        case "selectAll": selected = Set(model.keyIndices); blinkSelection()
-        case "clear": selected = []; blinkSelection()
-        case "reload": detect()
-        case "slider": slider(params)
-        case "apply": apply()
-        case "rtOn": applyRapid(enabled: true)
-        case "rtOff": applyRapid(enabled: false)
-        case "continuous": toggleContinuous()
-        case "snapOn": changeSnap { $0.enabled = true }
-        case "snapOff": changeSnap { $0.enabled = false }
-        case "snapKeys": useSelectedForSnapTap()
-        case "swatch":
-            if let i = params["index"]?.number.map(Int.init), Self.palette.indices.contains(i) { swatch = i; if let last = lightMode, ["static", "breathing", "reactive", "starlight"].contains(last) { light(last) } }
-        case "light": if let name = params["arg"]?.string { light(name) }
-        default: break
-        }
-        return []
+    private func onMain(_ work: @escaping @Sendable () -> Void) {
+        DispatchQueue.main.async(execute: work)
     }
 
-    /// Members the UI wrote itself (a slider's value).
-    func wrote(_ patch: JSON) {
-        if let v = patch["mm"]?.number { mm = (v * 10).rounded() / 10 }
-        if let v = patch["rtUp"]?.number { rtUp = (v * 10).rounded() / 10 }
-        if let v = patch["rtDown"]?.number { rtDown = (v * 10).rounded() / 10 }
-        if let v = patch["bri"]?.number { brightness = Int((v * 10).rounded()) }
+    func toggleKey(_ id: Int) {
+        if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+        blinkSelection()
     }
 
-    private func slider(_ params: JSON) {
-        guard let name = params["name"]?.string, let v = params["value"]?.number else { return }
-        switch name {
-        case "actuation": mm = (v * 10).rounded() / 10
-        case "rtUp": rtUp = (v * 10).rounded() / 10
-        case "rtDown": rtDown = (v * 10).rounded() / 10
-        case "brightness":
-            brightness = Int((v * 10).rounded())
-            let percent = brightness
-            run("Brightness \(percent)%") { [hardware] in try hardware.setBrightness(percent, persist: true) }
-        default: break
-        }
+    func selectAll() {
+        selected = Set(model.keyIndices)
+        blinkSelection()
     }
 
-    // MARK: Talking to the keyboard (off the UI thread)
-
-    /// Blinks the selected keys on the keyboard itself. A failure only costs the blink, so it is not reported.
-    private func blinkSelection() {
-        let keys = selected
-        io.async { [self] in
-            if keys.isEmpty { try? hardware.stopBlink() }
-            else if let ticket = (try? hardware.startBlink(keys)) ?? nil { stepBlink(ticket) }
-        }
+    func clearSelection() {
+        selected.removeAll()
+        blinkSelection()
     }
 
-    /// On the I/O queue: one frame, then the next one after a pause in which other work gets its turn. A failure is
-    /// tried again a few times, since the step that ends a blink is what puts the lighting and profile back.
-    private func stepBlink(_ ticket: Int, failures: Int = 0) {
-        do {
-            guard try hardware.stepBlink(ticket) else { return }
-            io.asyncAfter(deadline: .now() + 0.02) { [self] in stepBlink(ticket) }
-        } catch {
-            guard failures < 5 else { return }
-            io.asyncAfter(deadline: .now() + 0.5) { [self] in stepBlink(ticket, failures: failures + 1) }
-        }
-    }
-
-    /// Puts the lighting back before the app ends.
-    func endBlink() {
-        io.sync { try? hardware.stopBlink() }
-    }
-
-    /// Runs `work` on the I/O queue; its outcome goes to the status line. `then` runs on the UI thread after success.
-    private func run(_ done: String, then: (@Sendable () -> Void)? = nil, _ work: @escaping @Sendable () throws -> Void) {
-        io.async { [self] in
-            do {
-                try work()
-                post { [self] in status = done; then?() }
-            } catch {
-                post { [self] in status = "Failed: \(error)" }
-            }
-        }
-    }
-
-    /// A click on a tab: the keyboard runs that profile too (as its Fn hotkey would), then its data is shown.
-    private func switchKeyboard(to index: Int) {
-        busy = true; status = "Switching the keyboard to \(currentSlot.name)…"
+    func selectProfile(_ index: Int) {
+        guard slots.contains(where: { $0.index == index }) else { return }
+        profile = index
+        busy = true
+        status = "Switching keyboard to \(currentSlot.name)…"
         io.async { [self] in
             try? hardware.stopBlink()
             do {
                 try hardware.activate(index)
-                post { [self] in active = slots.first { $0.index == index }; load() }
+                onMain { [self] in
+                    active = slots.first { $0.index == index }
+                    load()
+                }
             } catch {
-                post { [self] in busy = false; status = "Cannot switch the keyboard: \(error)"; load() }
+                onMain { [self] in
+                    busy = false
+                    status = "Cannot switch keyboard: \(error)"
+                    load()
+                }
             }
         }
     }
 
-    /// Asks the keyboard which profile it runs (Fn+Home, Fn+PgUp, ... change it behind the app's back) and follows it.
-    func poll() {
-        guard !busy else { return }
-        io.async { [self] in
-            guard let index = try? hardware.activeIndex() else { return }
-            let names = try? hardware.profiles()
-            post { [self] in
-                if let names, names != slots { slots = names }
-                guard index != active?.index, let slot = slots.first(where: { $0.index == index }) else { return }
-                active = slot; profile = slot.index; load()
-            }
-        }
-    }
-
-    /// Finds the profiles and the active one, snap tap and brightness, and shows the active profile.
     func detect() {
-        busy = true; status = "Reading the keyboard…"
+        busy = true
+        status = "Reading keyboard…"
         io.async { [self] in
-            // (the keyboard, its profiles and the active one are needed: without them there is nothing to show)
             let device: DeviceModel, names: [ProfileSlot], index: Int?
             do {
                 device = try hardware.device()
                 names = try hardware.profiles()
                 index = try hardware.activeIndex()
             } catch {
-                post { [self] in busy = false; status = "Cannot read the keyboard: \(error)" }
+                onMain { [self] in
+                    busy = false
+                    status = "Cannot read keyboard: \(error)"
+                }
                 return
             }
-            // (snap tap, lighting and brightness are extras: say so when one cannot be read)
-            var unread: [String] = []
-            func extra<T>(_ what: String, _ read: () throws -> T) -> T? {
-                do { return try read() } catch { unread.append(what); return nil }
-            }
-            let snap = extra("snap tap") { try hardware.snapTap() }
-            let bri = extra("brightness") { try hardware.brightness() }
-            let lighting = extra("lighting") { try hardware.lighting() }
-            let missing = unread
-            post { [self] in
-                apply(lighting: lighting ?? nil)
+            let snapVal = try? hardware.snapTap()
+            let briVal = try? hardware.brightness()
+            let lightVal = try? hardware.lighting()
+            onMain { [self] in
+                apply(lighting: lightVal ?? nil)
                 model = device
                 if !names.isEmpty { slots = names }
-                if let index, let slot = slots.first(where: { $0.index == index }) { active = slot; profile = slot.index }
-                if let snap { self.snap = snap }
-                if let bri { brightness = bri }
+                if let index, let slot = slots.first(where: { $0.index == index }) {
+                    active = slot
+                    profile = slot.index
+                }
+                if let snapVal { snap = snapVal }
+                if let briVal { brightness = Double(briVal) }
                 load()
-                if !missing.isEmpty { status = "Could not read: \(missing.joined(separator: ", "))." }
+            }
+        }
+    }
+
+    func poll() {
+        guard !busy else { return }
+        io.async { [self] in
+            guard let index = try? hardware.activeIndex() else { return }
+            let names = try? hardware.profiles()
+            onMain { [self] in
+                if let names, names != slots { slots = names }
+                guard index != active?.index, let slot = slots.first(where: { $0.index == index }) else { return }
+                active = slot
+                profile = slot.index
+                load()
             }
         }
     }
 
     private func load() {
         let slot = currentSlot
-        busy = true; status = "Reading \(slot.name)…"
+        busy = true
+        status = "Reading \(slot.name)…"
         io.async { [self] in
             do {
                 let d = try hardware.data(slot)
-                post { [self] in
-                    data = d; busy = false
+                onMain { [self] in
+                    data = d
+                    busy = false
                     let rt = d.rapid.values.filter(\.enabled).count
-                    status = "\(slot.name): \(d.actuation.count) keys read from the keyboard, rapid trigger on \(rt)."
+                    status = "\(slot.name): \(d.actuation.count) keys read, rapid trigger on \(rt)."
                 }
             } catch {
-                post { [self] in busy = false; status = "Cannot read the keyboard: \(error)" }
+                onMain { [self] in
+                    busy = false
+                    status = "Cannot read keyboard: \(error)"
+                }
             }
         }
     }
 
-    /// For a write to a profile: the keys, and whether the keyboard's live table needs it too.
     private func writable() -> (slot: ProfileSlot, keys: [Int], live: Bool)? {
         let slot = currentSlot
         guard !selected.isEmpty else { status = "Select at least one key."; return nil }
-        guard !slot.isLocked else { status = "\(slot.name) is locked by the keyboard; pick another profile."; return nil }
+        guard !slot.isLocked else { status = "\(slot.name) is locked; pick another profile."; return nil }
         return (slot, Array(selected).sorted(), slot.index == active?.index)
     }
 
-    private func apply() {
+    func applyActuation() {
         guard let w = writable() else { return }
-        let value = mm
-        busy = true; status = "Writing \(w.keys.count) key\(w.keys.count == 1 ? "" : "s")…"
+        let value = (mm * 10).rounded() / 10
+        busy = true
+        status = "Writing \(w.keys.count) key\(w.keys.count == 1 ? "" : "s")…"
         io.async { [self] in
             do {
                 try hardware.writeActuation(w.slot, keys: w.keys, millimetres: value, alsoLive: w.live)
                 let d = try hardware.data(w.slot)
-                post { [self] in
-                    data = d; busy = false
+                onMain { [self] in
+                    data = d
+                    busy = false
                     status = String(format: "Set %d key%@ to %.1f mm on %@.", w.keys.count, w.keys.count == 1 ? "" : "s", value, w.slot.name)
                 }
             } catch {
-                post { [self] in busy = false; status = "Write failed: \(error)" }
+                onMain { [self] in busy = false; status = "Write failed: \(error)" }
             }
         }
     }
 
-    private func applyRapid(enabled: Bool) {
+    func applyRapid(enabled: Bool) {
         guard let w = writable() else { return }
-        let up = rtUp, down = rtDown
-        busy = true; status = "Writing rapid trigger…"
+        let up = (rtUp * 10).rounded() / 10
+        let down = (rtDown * 10).rounded() / 10
+        busy = true
+        status = "Writing rapid trigger…"
         io.async { [self] in
             do {
                 try hardware.writeRapid(w.slot, keys: w.keys, enabled: enabled, up: up, down: down, alsoLive: w.live)
                 let d = try hardware.data(w.slot)
-                post { [self] in
-                    data = d; busy = false
-                    status = "Rapid trigger \(enabled ? "on" : "off") for \(w.keys.count) key\(w.keys.count == 1 ? "" : "s") on \(w.slot.name)."
+                onMain { [self] in
+                    data = d
+                    busy = false
+                    status = "Rapid trigger \(enabled ? "ON" : "OFF") for \(w.keys.count) key\(w.keys.count == 1 ? "" : "s") on \(w.slot.name)."
                 }
             } catch {
-                post { [self] in busy = false; status = "Write failed: \(error)" }
+                onMain { [self] in busy = false; status = "Write failed: \(error)" }
             }
         }
     }
 
-    private func toggleContinuous() {
+    func toggleContinuous() {
         let slot = currentSlot
-        guard !slot.isLocked else { status = "\(slot.name) is locked by the keyboard; pick another profile."; return }
+        guard !slot.isLocked else { status = "\(slot.name) is locked; pick another profile."; return }
         let on = !data.continuous
-        run("Continuous rapid trigger \(on ? "on" : "off") on \(slot.name).", then: { [self] in data.continuous = on }) { [hardware] in
+        run("Continuous rapid trigger \(on ? "ON" : "OFF") on \(slot.name).", then: { [self] in data.continuous = on }) { [hardware] in
             try hardware.setContinuous(slot, on: on)
         }
     }
 
-    private func changeSnap(_ change: (inout SnapTap) -> Void) {
+    func setSnapEnabled(_ enabled: Bool) {
         var edited = snap
-        change(&edited)
+        edited.enabled = enabled
         let s = edited
-        run("Snap Tap \(s.enabled ? "on" : "off").", then: { [self] in snap = s }) { [hardware] in try hardware.setSnapTap(s) }
+        run("Snap Tap \(s.enabled ? "ON" : "OFF").", then: { [self] in snap = s }) { [hardware] in
+            try hardware.setSnapTap(s)
+        }
     }
 
-    private func useSelectedForSnapTap() {
+    func useSelectedForSnapTap() {
         guard selected.count == 2 else { status = "Select exactly two keys for Snap Tap."; return }
         let keys = layout.filter { selected.contains($0.index) }.sorted { $0.x < $1.x }.map(\.index)
         let s = SnapTap(enabled: true, first: keys[0], second: keys[1])
-        run("Snap Tap on: \(keyName(s.first)) + \(keyName(s.second)).", then: { [self] in snap = s }) { [hardware] in try hardware.setSnapTap(s) }
+        run("Snap Tap ON: \(keyName(s.first)) + \(keyName(s.second)).", then: { [self] in snap = s }) { [hardware] in
+            try hardware.setSnapTap(s)
+        }
     }
 
-    private func light(_ name: String) {
-        guard let color = RGB(hex: Self.palette[swatch]) else { return }
+    func pickSwatch(_ index: Int) {
+        guard Self.lightSwatches.indices.contains(index) else { return }
+        swatch = index
+        if let last = lightMode, ["static", "breathing", "reactive", "starlight"].contains(last) {
+            setLighting(last)
+        }
+    }
+
+    func setLighting(_ name: String) {
+        guard let color = RGB(hex: Self.lightSwatches[swatch].hex) else { return }
         let effect: LightingEffect
         switch name {
         case "spectrum": effect = .spectrum
@@ -486,105 +442,393 @@ final class PreviewHardware: Hardware, @unchecked Sendable {
         default: effect = .off
         }
         lightMode = name
-        run("Lighting: \(["spectrum": "colour cycle", "wave": "rainbow wave", "wave2": "rainbow wave (reversed)", "wheel": "rainbow wheel"][name] ?? name).") { [hardware] in
+        run("Lighting set to \(name).") { [hardware] in
             try hardware.stopBlink()
             try hardware.light(effect, persist: true)
         }
     }
 
-    /// For snapshots: sample state with a few keys selected.
-    func preview(selecting keys: [Int], mm value: Double, section s: String = "actuation", profile shown: Int = 1) {
-        profile = shown
-        data = (try? hardware.data(currentSlot)) ?? ProfileData()
-        active = slots.first { $0.index == shown }
-        selected = Set(keys); mm = value
-        section = Section(rawValue: s) ?? .actuation
-        snap = SnapTap(enabled: true, first: 0x1F, second: 0x21)
-        apply(lighting: try? hardware.lighting())
-        status = "\(currentSlot.name): \(data.actuation.count) keys read from the keyboard, rapid trigger on \(data.rapid.count)."
-    }
-}
-
-// MARK: - The window
-
-final class SnakekeysApp: ScreenWindowDelegate {
-    private let app: Application
-    private let resources: UIResources
-    private var window: ScreenWindow?
-    private var poller: Application.Timer?
-    private let size = (width: 1000, height: 700)
-
-    init() throws {
-        // (this file is Sources/SnakekeysApp/main.swift: the package's UI folder is two up)
-        let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let folder = try UIResources.locate("snakekeys", source: package.appendingPathComponent("UI"))
-        resources = try UIResources(folder: folder, name: "snakekeys")
-        app = try Application(name: "Snakekeys", resources: resources)
-        try app.setResizable(false)   // (one fixed layout: the window keeps the size it is opened with)
-    }
-
-    private var theme: String { app.environment["dark"]?.bool == false ? "Mode/light" : "Mode/dark" }
-    func themes(of screenWindow: ScreenWindow) -> [String] { [theme] }
-    func screenWindow(_ screenWindow: ScreenWindow, perform request: AnyHashable, of origin: Screen) {}
-    func screenWindowClosed(_ screenWindow: ScreenWindow) { window = nil }
-
-    func run(_ instance: SingleInstance?) throws {
-        let screen = SnakekeysScreen(hardware: RealHardware())
-        screen.post = { [app] work in _ = app.post(work) }
-        window = try ScreenWindow(
-            app, showing: screen, width: size.width, height: size.height, bundle: resources.bundle, delegate: self)
-        // (opening the app again brings this window forward)
-        instance?.serve { [weak app, weak self] token in
-            _ = app?.post { [weak self] in _ = self?.window?.window.activate(token) }
+    func applyBrightness() {
+        let percent = Int(brightness.rounded())
+        run("Brightness \(percent)%") { [hardware] in
+            try hardware.setBrightness(percent, persist: true)
         }
-        screen.detect()
-        poller = try? app.startTimer(ms: 1500, repeats: true) { [weak screen] in screen?.poll() }
-        app.run()
-        screen.endBlink()
     }
 
-    func snapshot(to folder: URL) throws -> [URL] {
-        var shots: [ScreenSnapshot] = []
-        for (section, keys, mm) in [("actuation", [0x3D], 3.0), ("rapid", [0x12, 0x1F], 3.0), ("snap", [0x1F, 0x21], 3.0), ("light", [], 3.0)] {
-            for mode in ["dark", "light"] where mode == "dark" || section == "actuation" {
-                let screen = SnakekeysScreen(hardware: PreviewHardware())
-                screen.preview(selecting: keys, mm: mm, section: section)
-                shots.append(ScreenSnapshot("snakekeys-\(section)-\(mode)", screen, ["Mode/\(mode)"], size))
+    private func apply(lighting effect: LightingEffect?) {
+        guard let effect else { return }
+        var colour: RGB?
+        switch effect {
+        case .off: lightMode = "off"
+        case .staticColor(let c): lightMode = "static"; colour = c
+        case .breathing(let c): lightMode = "breathing"; colour = c
+        case .spectrum: lightMode = "spectrum"
+        case .wave(let reversed): lightMode = reversed ? "wave2" : "wave"
+        case .reactive(_, let c): lightMode = "reactive"; colour = c
+        case .starlight(_, let c): lightMode = "starlight"; colour = c
+        case .wheel: lightMode = "wheel"
+        }
+        if let colour, let i = Self.lightSwatches.firstIndex(where: { RGB(hex: $0.hex) == colour }) { swatch = i }
+    }
+
+    private func run(_ done: String, then: (@Sendable () -> Void)? = nil, _ work: @escaping @Sendable () throws -> Void) {
+        io.async { [self] in
+            do {
+                try work()
+                onMain { [self] in status = done; then?() }
+            } catch {
+                onMain { [self] in status = "Failed: \(error)" }
             }
         }
-        // (Factory Default: what would write to it is disabled)
-        for section in ["actuation", "rapid", "light"] {
-            let screen = SnakekeysScreen(hardware: PreviewHardware())
-            screen.preview(selecting: [0x3D], mm: 2.0, section: section, profile: 0)
-            shots.append(ScreenSnapshot("snakekeys-\(section)-locked", screen, ["Mode/dark"], size))
+    }
+
+    private func blinkSelection() {
+        let keys = selected
+        io.async { [self] in
+            if keys.isEmpty { try? hardware.stopBlink() }
+            else if let ticket = (try? hardware.startBlink(keys)) ?? nil { stepBlink(ticket) }
         }
-        return try app.snapshots(shots, bundle: resources.bundle, to: folder)
+    }
+
+    private func stepBlink(_ ticket: Int, failures: Int = 0) {
+        do {
+            guard try hardware.stepBlink(ticket) else { return }
+            io.asyncAfter(deadline: .now() + 0.02) { [self] in stepBlink(ticket) }
+        } catch {
+            guard failures < 5 else { return }
+            io.asyncAfter(deadline: .now() + 0.5) { [self] in stepBlink(ticket, failures: failures + 1) }
+        }
     }
 }
 
-do {
-    let arguments = Array(CommandLine.arguments.dropFirst())
-    if arguments == ["--version"] {
-        print("snakekeys \(Snakekeys.version)")
-    } else if arguments.isEmpty {
-        let environment = ProcessInfo.processInfo.environment
-        var instance: SingleInstance?
-        if let folder = environment["XDG_RUNTIME_DIR"] {
-            instance = SingleInstance(folder: folder, token: environment["XDG_ACTIVATION_TOKEN"] ?? "")
-            if instance == nil {
-                FileHandle.standardError.write(Data("snakekeys: already running\n".utf8))
-                exit(0)
+// MARK: - SwiftUI Views
+
+struct SnakekeysRootView: View {
+    @Bindable var vm: SnakekeysModel
+
+    var body: some View {
+        VStack(spacing: 14) {
+            headerBar
+            profileBar
+            keyboardDeck
+            controlPanel
+            statusBar
+        }
+        .padding(18)
+        .frame(width: 1020, height: 720)
+        .background(Palette.canvas)
+        .foregroundStyle(Palette.ink)
+    }
+
+    private var headerBar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Palette.acidGreen)
+                    .frame(width: 10, height: 10)
+                Text("SNAKEKEYS")
+                    .font(.system(size: 16, weight: .bold))
+                Text(vm.model.name)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Palette.steel)
+            }
+            Spacer()
+            HStack(spacing: 8) {
+                Button("Select All") { vm.selectAll() }
+                    .buttonStyle(.bordered)
+                Button("Clear") { vm.clearSelection() }
+                    .buttonStyle(.bordered)
+                Button("Reload") { vm.detect() }
+                    .buttonStyle(.bordered)
             }
         }
-        try SnakekeysApp().run(instance)
-    } else if arguments.count == 2, arguments[0] == "--snapshot" {
-        for file in try SnakekeysApp().snapshot(to: URL(fileURLWithPath: arguments[1])) { print(file.path) }
-    } else {
-        FileHandle.standardError.write(Data("usage: snakekeys [--version | --snapshot <folder>]\n".utf8))
-        exit(2)
     }
-} catch {
-    FileHandle.standardError.write(Data("snakekeys: \(error)\n".utf8))
-    exit(1)
+
+    private var profileBar: some View {
+        HStack(spacing: 8) {
+            ForEach(vm.slots, id: \.index) { slot in
+                let isSelected = slot.index == vm.profile
+                Button {
+                    vm.selectProfile(slot.index)
+                } label: {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(slot.isLocked ? Palette.safetyOrange : (isSelected ? Palette.acidGreen : Palette.steel))
+                            .frame(width: 7, height: 7)
+                        Text(slot.name)
+                            .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .padding(.horizontal, 10)
+                    .background(isSelected ? Palette.chassis : Palette.panel)
+                    .foregroundStyle(isSelected ? Color.white : Palette.ink)
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var keyboardDeck: some View {
+        let unit: CGFloat = 50
+        let maxX = vm.layout.map { $0.x + $0.width }.max() ?? 18.25
+        let maxY = vm.layout.map { $0.y + 1.0 }.max() ?? 6.2
+        let deckW = CGFloat(maxX) * unit + 28
+        let deckH = CGFloat(maxY) * unit + 28
+
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Palette.chassis)
+            ForEach(vm.layout, id: \.index) { key in
+                keyCapView(key, unit: unit)
+                    .offset(x: 14 + CGFloat(key.x) * unit, y: 14 + CGFloat(key.y) * unit)
+            }
+        }
+        .frame(width: deckW, height: deckH)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func keyCapView(_ key: LayoutKey, unit: CGFloat) -> some View {
+        let isSelected = vm.selected.contains(key.index)
+        let mmVal = vm.data.actuation[key.index]?.millimetres
+        let isRT = vm.data.rapid[key.index]?.enabled ?? false
+        let isSnap = vm.snap.enabled && (vm.snap.first == key.index || vm.snap.second == key.index)
+        let w = CGFloat(key.width) * unit - 4
+        let h = unit - 4
+        let barColor: Color = isSnap ? Palette.safetyOrange : (isRT ? Palette.electricCyan : Palette.acidGreen)
+        let level = CGFloat(min(1.0, max(0.0, (mmVal ?? 0) / 4.0)))
+
+        return Button {
+            vm.toggleKey(key.index)
+        } label: {
+            ZStack(alignment: .bottomLeading) {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(isSelected ? Palette.keycap.opacity(0.95) : Palette.keycap)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(
+                                isSelected ? Palette.electricCyan : (isSnap ? Palette.safetyOrange : Palette.keycapBorder),
+                                lineWidth: isSelected ? 2 : 1)
+                    )
+                // Actuation level indicator bar along bottom edge
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(barColor)
+                    .frame(width: max(4, (w - 8) * level), height: 3)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 3)
+
+                VStack(spacing: 1) {
+                    Text(key.label)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(isSelected ? Palette.electricCyan : Color.white)
+                        .lineLimit(1)
+                    Text(mmVal.map { String(format: "%.1f", $0) } ?? "–")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(isRT ? Palette.electricCyan : Palette.steel)
+                }
+                .frame(width: w, height: h - 4)
+            }
+            .frame(width: w, height: h)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var controlPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                ForEach(SnakekeysModel.Section.allCases) { sec in
+                    let active = vm.section == sec
+                    Button {
+                        vm.section = sec
+                    } label: {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(active ? sec.accent : Palette.steel.opacity(0.4))
+                                .frame(width: 7, height: 7)
+                            Text(sec.label)
+                                .font(.system(size: 12, weight: active ? .semibold : .medium))
+                        }
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 12)
+                        .background(active ? Palette.chassis : Palette.canvas)
+                        .foregroundStyle(active ? Color.white : Palette.ink)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+                Text(vm.summary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.steel)
+                    .lineLimit(1)
+            }
+
+            Divider()
+
+            switch vm.section {
+            case .actuation:
+                actuationControls
+            case .rapid:
+                rapidControls
+            case .snap:
+                snapControls
+            case .light:
+                lightingControls
+            }
+        }
+        .padding(14)
+        .background(Palette.panel)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var actuationControls: some View {
+        HStack(spacing: 16) {
+            Text("Actuation Point")
+                .font(.system(size: 13, weight: .medium))
+            Slider(value: $vm.mm, in: 0.1...4.0, step: 0.1)
+                .frame(width: 280)
+            Text(String(format: "%.1f mm", vm.mm))
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Palette.chassis)
+                .frame(width: 60, alignment: .leading)
+            Spacer()
+            Button("Apply to Selected") { vm.applyActuation() }
+                .disabled(vm.currentSlot.isLocked || vm.selected.isEmpty)
+                .padding(.vertical, 7)
+                .padding(.horizontal, 14)
+                .background(vm.currentSlot.isLocked || vm.selected.isEmpty ? Palette.divider : Palette.acidGreen)
+                .foregroundStyle(Palette.chassis)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .buttonStyle(.plain)
+        }
+    }
+
+    private var rapidControls: some View {
+        HStack(spacing: 14) {
+            Text("Up")
+                .font(.system(size: 12, weight: .medium))
+            Slider(value: $vm.rtUp, in: 0.1...1.0, step: 0.1)
+                .frame(width: 130)
+            Text(String(format: "%.1f mm", vm.rtUp))
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 48, alignment: .leading)
+
+            Text("Down")
+                .font(.system(size: 12, weight: .medium))
+            Slider(value: $vm.rtDown, in: 0.1...1.0, step: 0.1)
+                .frame(width: 130)
+            Text(String(format: "%.1f mm", vm.rtDown))
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 48, alignment: .leading)
+
+            Spacer()
+
+            Button(vm.data.continuous ? "Continuous: ON" : "Continuous: OFF") { vm.toggleContinuous() }
+                .buttonStyle(.bordered)
+                .disabled(vm.currentSlot.isLocked)
+            Button("Enable RT") { vm.applyRapid(enabled: true) }
+                .disabled(vm.currentSlot.isLocked || vm.selected.isEmpty)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 12)
+                .background(Palette.electricCyan)
+                .foregroundStyle(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .buttonStyle(.plain)
+            Button("Disable RT") { vm.applyRapid(enabled: false) }
+                .buttonStyle(.bordered)
+                .disabled(vm.currentSlot.isLocked || vm.selected.isEmpty)
+        }
+    }
+
+    private var snapControls: some View {
+        HStack(spacing: 12) {
+            Text("Pair: \(vm.keyName(vm.snap.first)) + \(vm.keyName(vm.snap.second))")
+                .font(.system(size: 13, weight: .semibold))
+            Spacer()
+            Button("Use 2 Selected Keys") { vm.useSelectedForSnapTap() }
+                .disabled(vm.selected.count != 2)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 12)
+                .background(vm.selected.count == 2 ? Palette.safetyOrange : Palette.divider)
+                .foregroundStyle(vm.selected.count == 2 ? Color.white : Palette.steel)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .buttonStyle(.plain)
+            Button("Turn On") { vm.setSnapEnabled(true) }
+                .buttonStyle(.bordered)
+            Button("Turn Off") { vm.setSnapEnabled(false) }
+                .buttonStyle(.bordered)
+        }
+    }
+
+    private var lightingControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                ForEach(Array(SnakekeysModel.lightSwatches.enumerated()), id: \.offset) { idx, item in
+                    Button {
+                        vm.pickSwatch(idx)
+                    } label: {
+                        Circle()
+                            .fill(item.color)
+                            .frame(width: 22, height: 22)
+                            .overlay(
+                                Circle()
+                                    .stroke(idx == vm.swatch ? Palette.chassis : Palette.divider, lineWidth: idx == vm.swatch ? 2.5 : 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(vm.lightLocked)
+                }
+                Spacer()
+                Text("Brightness")
+                    .font(.system(size: 12, weight: .medium))
+                Slider(value: $vm.brightness, in: 0...100, step: 5)
+                    .frame(width: 140)
+                Text("\(Int(vm.brightness.rounded()))%")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 38, alignment: .leading)
+                Button("Set") { vm.applyBrightness() }
+                    .buttonStyle(.bordered)
+            }
+            HStack(spacing: 6) {
+                ForEach(SnakekeysModel.lightModes, id: \.id) { mode in
+                    let active = vm.lightMode == mode.id
+                    Button(mode.label) { vm.setLighting(mode.id) }
+                        .disabled(vm.lightLocked)
+                        .padding(.vertical, 5)
+                        .padding(.horizontal, 10)
+                        .background(active ? Palette.chassis : Palette.canvas)
+                        .foregroundStyle(active ? Palette.acidGreen : Palette.ink)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var statusBar: some View {
+        HStack {
+            Text(vm.status)
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.steel)
+            Spacer()
+            if vm.busy {
+                Text("Working…")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.electricCyan)
+            }
+        }
+    }
 }
+
+struct SnakekeysSwiftUIApp: App {
+    @State private var vm = SnakekeysModel()
+
+    var body: some Scene {
+        WindowGroup("Snakekeys") {
+            SnakekeysRootView(vm: vm)
+        }
+    }
+}
+
+MainActor.assumeIsolated { SnakekeysSwiftUIApp.main() }

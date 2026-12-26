@@ -17,7 +17,7 @@ let package = Package(
         .executableTarget(
             name: "snakekeys",
             dependencies: [
-                .product(name: "FreewingKit", package: "freewing"),
+                .product(name: "SwiftUI", package: "freewing"),
                 .product(name: "SnakekeysKit", package: "SnakekeysKit"),
             ],
             path: "Sources/SnakekeysApp", swiftSettings: [.swiftLanguageMode(.v5)])
