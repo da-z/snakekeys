@@ -7,14 +7,15 @@ import SwiftUI
 // MARK: - Industrial Hardware Palette (carbon chassis, studio gray canvas, acid green, electric cyan, safety orange)
 
 private enum Palette {
-    static let canvas = Color(red: 0.918, green: 0.918, blue: 0.910)          // #EAEAE8 studio surface
-    static let panel = Color(red: 0.953, green: 0.953, blue: 0.945)           // #F3F3F1 elevated light card
-    static let chassis = Color(red: 0.094, green: 0.102, blue: 0.114)         // #181A1D matte carbon chassis
-    static let keycap = Color(red: 0.145, green: 0.157, blue: 0.173)          // #25282C keycap fill
-    static let keycapBorder = Color(red: 0.220, green: 0.239, blue: 0.263)    // #383D43 machined graphite edge
-    static let ink = Color(red: 0.102, green: 0.110, blue: 0.125)             // #1A1C20 primary dark text
-    static let steel = Color(red: 0.451, green: 0.482, blue: 0.522)           // #737B85 secondary steel text
-    static let divider = Color(red: 0.816, green: 0.827, blue: 0.843)         // #D0D3D7 hairline divider
+    static let canvas = Color(red: 0.067, green: 0.075, blue: 0.086)          // #111316 deep carbon night bg
+    static let panel = Color(red: 0.102, green: 0.114, blue: 0.133)           // #1A1D22 elevated dark panel
+    static let chassis = Color(red: 0.047, green: 0.055, blue: 0.067)         // #0C0E11 recessed matte chassis
+    static let activePill = Color(red: 0.165, green: 0.184, blue: 0.216)      // #2A2F37 selected tab/button surface
+    static let keycap = Color(red: 0.125, green: 0.137, blue: 0.157)          // #202328 keycap fill
+    static let keycapBorder = Color(red: 0.220, green: 0.239, blue: 0.267)    // #383D44 machined graphite edge
+    static let ink = Color(red: 0.918, green: 0.933, blue: 0.949)             // #EAEEF2 crisp light ink
+    static let steel = Color(red: 0.557, green: 0.584, blue: 0.620)           // #8E959E secondary steel text
+    static let divider = Color(red: 0.196, green: 0.212, blue: 0.239)         // #32363D subtle dark divider
     static let acidGreen = Color(red: 0.420, green: 0.878, blue: 0.122)       // #6BE01F actuation / active
     static let electricCyan = Color(red: 0.000, green: 0.659, blue: 1.000)    // #00A8FF rapid trigger / selection
     static let safetyOrange = Color(red: 1.000, green: 0.478, blue: 0.102)    // #FF7A1A snap tap / locked
@@ -518,6 +519,7 @@ struct SnakekeysRootView: View {
         .frame(width: 1020, height: 720)
         .background(Palette.canvas)
         .foregroundStyle(Palette.ink)
+        .preferredColorScheme(.dark)
     }
 
     private var headerBar: some View {
@@ -561,8 +563,8 @@ struct SnakekeysRootView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 7)
                     .padding(.horizontal, 10)
-                    .background(isSelected ? Palette.chassis : Palette.panel)
-                    .foregroundStyle(isSelected ? Color.white : Palette.ink)
+                    .background(isSelected ? Palette.activePill : Palette.panel)
+                    .foregroundStyle(isSelected ? Color.white : Palette.steel)
                     .clipShape(RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
@@ -651,8 +653,8 @@ struct SnakekeysRootView: View {
                         }
                         .padding(.vertical, 6)
                         .padding(.horizontal, 12)
-                        .background(active ? Palette.chassis : Palette.canvas)
-                        .foregroundStyle(active ? Color.white : Palette.ink)
+                        .background(active ? Palette.activePill : Palette.canvas)
+                        .foregroundStyle(active ? Color.white : Palette.steel)
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
                     .buttonStyle(.plain)
@@ -690,7 +692,7 @@ struct SnakekeysRootView: View {
                 .frame(width: 280)
             Text(String(format: "%.1f mm", vm.mm))
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(Palette.chassis)
+                .foregroundStyle(Palette.acidGreen)
                 .frame(width: 60, alignment: .leading)
             Spacer()
             Button("Apply to Selected") { vm.applyActuation() }
